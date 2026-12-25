@@ -1,0 +1,11 @@
+[package]
+name = "perceptual-phash-text"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+description = "Rust implementation of libpHash text winnowing for locating shared passages."
+license = "AGPL-3.0-or-later AND GPL-3.0-or-later"
+repository = "https://github.com/3esmit/perceptual-phash-text"
+
+[dependencies]
+perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", rev = "995938f8dbbf4dccb1b945a9b8704f1573a644f1", features = ["text"] }
