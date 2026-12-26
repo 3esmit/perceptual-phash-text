@@ -1,18 +1,22 @@
-# perceptual-phash-text
+# phash-text
+
+Version 0.1.0
 
 Rust implementation of libpHash text winnowing for locating shared passages.
+
+[**Benchmark results**](#performance) · **6.48× to 14.18× speedup** over the reference across 4 inputs. Rust used **84.56% to 92.95% less time** per call. All 4 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-phash-text.git perceptual-phash-text
+cargo add --git https://github.com/3esmit/rust-phash-text.git --branch codex/hash-compatibility-benchmarks phash-text
 ```
 
 ```rust
 let text = "A sequence of words repeated across the document. ".repeat(8);
-let signature = perceptual_phash_text::hash(&text);
+let signature = phash_text::hash(&text);
 assert!(signature.is_some());
 ```
 
@@ -22,36 +26,34 @@ The `Option<Vec<[u64; 2]>>` holds pairs of fingerprint and exclusive UTF-8 byte 
 
 The algorithm considers ASCII letters and digits in groups of 50, retaining the rightmost minimum in a window of 100 hashes. With at least three words but fewer than 149 accepted characters, the result is `Some` with an empty vector.
 
-Text preparation uses Unicode 16.0 for NFKC, case folding and word categories, matching Python 3.14. Changing Unicode versions may change word boundaries and previously stored fingerprints.
+Text preparation uses Unicode 16.0 for NFKC, case folding and word categories, matching Python 3.14. Use the same Unicode tables for indexing and lookup to keep word boundaries consistent.
 
-Text containing only ASCII and U+00C0 through U+00FF bypasses the general Unicode normalizer. For other text, the Rust build script generates a compact lookup table from the pinned Unicode crates. It uses the leading character of each compatibility decomposition to identify safe normalization boundaries. Sequences that can interact, including combining marks and Hangul Jamo, are normalized together before case folding. Both paths track the same byte offsets and use a fixed circular window.
+Text containing only ASCII and U+00C0 through U+00FF bypasses the general Unicode normalizer. For other text, the Rust build script generates a compact lookup table from the Unicode 16 tables. It uses the leading character of each compatibility decomposition to identify safe normalization boundaries. Sequences that can interact, including combining marks and Hangul Jamo, are normalized together before case folding. Both paths track the same byte offsets and use a fixed circular window.
 
-## Implementation notes
+## Performance
 
-The Rust API consumes UTF-8 directly. The reference comparison first normalizes and joins words in Python and feeds a memory-backed file to the C++ API. Both count offsets in that normalized byte stream. The rolling hash stores only the upper 32 bits of each key because the lower half is always zero. The older 0.9.4 and 0.9.6 implementations reset the window every 100 groups and count positions from after the first 50 bytes.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+### `hash` vs. Python 3.14 + pHash
 
-The lower 32 bits of every emitted key are zero. An index can store the high word and the full 64-bit byte offset in 12 bytes per pair instead of 16. Shift the key back by 32 bits before reading it as a fingerprint. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| ASCII 305 B | **84.56% less** | 6.48× | 2.574 | 16.671 |
+| Latin 6272 B | **86.25% less** | 7.27× | 51.774 | 376.614 |
+| Unicode 7920 B | **91.99% less** | 12.48× | 67.208 | 838.987 |
+| Long 34788 B | **92.95% less** | 14.18× | 428.115 | 6,069.658 |
 
-## Performance and resource use
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-The v7 run checked all 4 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+Each row uses 51 warm Rust calls and 25 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Input sizes count UTF-8 bytes before normalization. The cases cover ASCII, Portuguese, mixed scripts and a longer sequence of numbered entries.
-
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
-
-### `hash` and Python 3.14 + pHash e5bdad184
-
-All 4 outputs matched. Rust had a lower median in 4 of 4 cases. Each row uses 51 warm Rust calls and 25 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| ASCII 305 B | 1.07 | 2.57 | 2.62 | 16.67 | 47.79 | 6.477× | 388,500 |
-| Latin 6272 B | 25.48 | 51.77 | 100.8 | 376.6 | 5628.0 | 7.274× | 19,315 |
-| Unicode 7920 B | 29.25 | 67.21 | 148.8 | 839.0 | 2515.5 | 12.483× | 14,879 |
-| Long 34788 B | 160.5 | 428.1 | 2614.8 | 6069.7 | 14,833 | 14.178× | 2335.8 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| ASCII 305 B | 2.62 | 47.79 | 388,500 |
+| Latin 6272 B | 100.8 | 5628.0 | 19,315 |
+| Unicode 7920 B | 148.8 | 2515.5 | 14,879 |
+| Long 34788 B | 2614.8 | 14,833 | 2335.8 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -59,9 +61,6 @@ All 4 outputs matched. Rust had a lower median in 4 of 4 cases. Each row uses 51
 | Latin 6272 B | 61.63 | 1023.3 | 1.94 | 19.41 | 1.22 | 7.20 |
 | Unicode 7920 B | 87.03 | 1112.8 | 2.01 | 19.66 | 1.29 | 7.20 |
 | Long 34788 B | 363.1 | 5949.4 | 1.87 | 19.54 | 1.15 | 7.20 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -104,23 +103,23 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+Input sizes count UTF-8 bytes before normalization. The cases cover ASCII, Portuguese, mixed scripts and a longer sequence of numbered entries.
 
-</details>
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| 6,272 B, normalized file | pHash 0.9.4 (C++) | 34.40 | 35.23 | 41 vs 82 pairs |
-| 6,272 B, normalized file | pHash 0.9.6 (C++) | 35.30 | 57.63 | 41 vs 82 pairs |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+Rust consumes UTF-8 directly. The reference normalizes and joins the words in Python and passes a memory-backed file to the C++ API. Both count offsets in the normalized byte stream. The rolling hash stores only the upper 32 bits of each key because the lower half is always zero. The window slides one position at a time, so resetting it every 100 groups can change which fingerprints survive.
+
+### Lossless index storage
+
+The lower 32 bits of every emitted key are zero. An index can store the high word and the full 64-bit byte offset in 12 bytes per pair instead of 16. Shift the key back by 32 bits before reading it as a fingerprint.
 
 ## Development
 
@@ -128,10 +127,10 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## References
 
-- <https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src>
+- [pHash reference source](https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src)
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-phash-text/blob/0bc5835e7216a17756f125fd0236c867b8de05bf/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-phash-text/blob/main/LICENSE).
 
 The original [algorithm](src/algorithm.rs) retains its [GPL-3.0-or-later](GPL-3.txt) license and copyright notice.
