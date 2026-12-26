@@ -3,7 +3,8 @@
 #![forbid(unsafe_code)]
 
 mod algorithm;
-use perceptual_core::text;
+mod prepare;
+mod symbol;
 
 /// Return pairs of fingerprint and exclusive UTF-8 byte end offset.
 ///
@@ -11,7 +12,7 @@ use perceptual_core::text;
 /// Unicode case folding. Fewer than three words yield None. Otherwise the
 /// vector is empty until at least 149 ASCII letters or digits are present.
 pub fn hash(input: &str) -> Option<Vec<[u64; 2]>> {
-    text::with_words(input, |words| algorithm::hash(&words.join(" ")))
+    algorithm::fingerprint(input)
 }
 
 #[test]
@@ -32,4 +33,11 @@ fn ignores_short_and_normalizes_unicode_text() {
     let key = hash(&"Ａção Straße, CAFÉ １２３. ".repeat(14));
     assert!(key.is_some());
     assert_eq!(key, hash(&"ação strasse cafe\u{301} 123 ".repeat(14)));
+}
+
+#[test]
+fn uses_unicode_16_for_word_boundaries_and_normalization() {
+    assert!(hash("a b \u{a7f1}").is_none());
+    assert!(hash("a b \u{1c89}").is_some());
+    assert_eq!(hash("a b \u{1c89}"), hash("a b \u{1c8a}"));
 }
