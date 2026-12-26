@@ -1,11 +1,22 @@
 [package]
-name = "perceptual-phash-text"
+name = "phash-text"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
 description = "Rust implementation of libpHash text winnowing for locating shared passages."
 license = "AGPL-3.0-or-later AND GPL-3.0-or-later"
-repository = "https://github.com/3esmit/perceptual-phash-text"
+repository = "https://github.com/3esmit/rust-phash-text"
 
+# Pin the Unicode 16 tables for both compilation and runtime normalization.
 [dependencies]
-perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", rev = "995938f8dbbf4dccb1b945a9b8704f1573a644f1", features = ["text"] }
+caseless = "=0.2.2"
+unicode-general-category = "=1.1.0"
+unicode-normalization = "=0.1.24"
+
+[build-dependencies]
+caseless = "=0.2.2"
+unicode-general-category = "=1.1.0"
+unicode-normalization = "=0.1.24"
+
+[dev-dependencies]
+perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", branch = "release/0.1", version = "0.1.1", features = ["text"] }
