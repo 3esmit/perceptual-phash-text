@@ -34,6 +34,14 @@ Text preparation uses Unicode 16.0 for NFKC, case folding and word categories, m
 
 Text containing only ASCII and U+00C0 through U+00FF bypasses the general Unicode normalizer. For other text, the Rust build script generates a compact lookup table from the Unicode 16 tables. It uses the leading character of each compatibility decomposition to identify safe normalization boundaries. Sequences that can interact, including combining marks and Hangul Jamo, are normalized together before case folding. Both paths track the same byte offsets and use a fixed circular window.
 
+## Release builds
+
+The [release workflow](.github/workflows/release.yml) builds and tests this package with Rust 1.90.0 on Linux and macOS (x86-64 and ARM64) and Windows (x86-64 MSVC). Pull requests and manual runs produce one archive per target in GitHub Actions.
+
+Every target uses the same generated `Cargo.lock` for a given run. Each archive contains the source tree and lockfile in `source/`, the library and its Rust dependencies in `lib/`, and the compiler details in `rustc.txt`. Prebuilt `.rlib` files require the matching target and Rust toolchain. To rebuild from source, run `cargo build --release --locked --all-features` in `source/`.
+
+Pushing a new tag matching the package version (for example, `v1.2.3` for version `1.2.3`) creates a draft GitHub release with all five archives and `SHA256SUMS` after all builds pass. Review the draft before publishing.
+
 ## Performance
 
 Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
